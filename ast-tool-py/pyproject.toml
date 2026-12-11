@@ -29,7 +29,7 @@ keywords = [
 ast-tool-py = "main:main"
 
 [project.urls]
-"Homepage" = "https://github.com/zoranbosnjak/asterix-tool/tree/master/ast-tool-py#readme"
+"Homepage" = "https://github.com/zoranbosnjak/asterix-tool/tree/HEAD/ast-tool-py#readme"
 "Bug Tracker" = "https://github.com/zoranbosnjak/ast-tool/issues"
 
 [tool.setuptools.dynamic]

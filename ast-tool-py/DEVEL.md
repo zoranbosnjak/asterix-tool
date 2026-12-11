@@ -15,7 +15,6 @@ find . | grep "\.py" | entr sh -c 'clear && date && mypy && pytest'
 
 ./update-from-upstream.sh
 python3 ./src/main.py --version
-alias ast-tool-py='python3 ./src/main.py'
 ast-tool-py --version
 exit
 ```

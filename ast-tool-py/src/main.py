@@ -37,7 +37,7 @@ else:
     import asterix.generated as generated_orig
     from scapy.all import rdpcap, UDP  # type: ignore
 
-__version__ = "0.27.27"
+__version__ = "0.28.0"
 
 # Import module from some source path
 
@@ -747,11 +747,23 @@ def cmd_asterix_decoder(generated: Any, io: CIO, args: Any) -> None:
 
         elif isinstance(var, Compound):
             # fspec is not stored, need to re-parse
-            result = Fspec.parse(ParsingMode.StrictParsing,
-                                 var.__class__.cv_fspec_max_bytes, var.bs)
-            assert not isinstance(result, ValueError)
-            (fspec, _remaining) = result
-            truncate('{}(FSPEC): {}'.format('  ' * i, fspec.bs))
+            n = var.cv_fspec_bytes
+            # FSPEC with FX
+            if n is None:
+                result = Fspec.parse(ParsingMode.StrictParsing,
+                                     var.__class__.cv_fspec_max_bytes, var.bs)
+                assert not isinstance(result, ValueError)
+                (fspec_obj, _remaining) = result
+                fspec = fspec_obj.bs
+                kind = 'WITH FX'
+            # fixed FSPEC
+            else:
+                n *= 8
+                if len(var.bs) < n:
+                    return ValueError('insufficient data, compound FSPEC')
+                fspec, remaining = var.bs.split_at(n)
+                kind = 'FIXED'
+            truncate('{}(FSPEC {}): {}'.format('  ' * i, kind, fspec))
             for (name, nsp) in var.arg.items():
                 handle_nonspare(cat, i, path + [name], nsp)
         else:
