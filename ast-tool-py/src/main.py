@@ -37,7 +37,7 @@ else:
     import asterix.generated as generated_orig
     from scapy.all import rdpcap, UDP  # type: ignore
 
-__version__ = "0.28.0"
+__version__ = "0.28.1"
 
 # Import module from some source path
 
