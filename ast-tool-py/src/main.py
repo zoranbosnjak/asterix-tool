@@ -37,7 +37,7 @@ else:
     import asterix.generated as generated_orig
     from scapy.all import rdpcap, UDP  # type: ignore
 
-__version__ = "0.28.1"
+__version__ = "0.29.0"
 
 # Import module from some source path
 
@@ -157,6 +157,13 @@ class PCG32:
                 return val % pow(2, bitsize)  # type: ignore
             size += 32
             val = val * pow(2, 32) + self.next()
+
+    def bytes(self, bytesize: int) -> bytes:
+        """Generate random bytes"""
+        data = bytearray(bytesize)
+        for i in range(bytesize):
+            data[i] = self.bigint(8) % 256
+        return bytes(data)
 
 
 class Fmt:
@@ -525,21 +532,29 @@ class AsterixSamples:
                 return [random_var(var.cv_variation) for i in range(n)]
 
             if issubclass(var, Explicit):
-                this_item = (cat, name)
-                if this_item not in self.expand:
-                    return None
-                exp = self.refs[cat].cv_expansion
-                d = {}
-                for (name, cls) in exp.cv_items_dict.items():
-                    populate_this_item = self.populate_all_items or gen.bool()
-                    if populate_this_item:
-                        rule = random_rule(cls.cv_rule, name)
-                        if rule is not None:
-                            d[name] = rule
-                if not d:
-                    return None
-                obj = exp.create(d)
-                return obj.unparse().to_bytes() or None  # avoid empty
+                et = var.cv_explicit_type
+                n = 1 + (gen.next() % 100)
+                result = gen.bytes(n)
+                if et is None:
+                    return result or None  # avoid empty
+                Et, Var = get_args(et)
+                if issubclass(Et, ReservedExpansion):
+                    this_item = (cat, name)
+                    if this_item not in self.expand:
+                        return None
+                    Var = self.refs[cat].cv_expansion.cv_variation
+                elif issubclass(Et, SpecialPurpose):
+                    assert Var is type(None)
+                elif issubclass(Et, ExplicitVariation):
+                    assert Var is not type(None)
+                else:
+                    raise Exception('internal error, unexpected type', Et)
+                if Var is not type(None):
+                    arg = random_var(Var)
+                    if arg is not None:
+                        var = Var.create(arg)
+                        result = var.unparse().to_bytes()
+                return result or None  # avoid empty
 
             if issubclass(var, Compound):
                 d = {}
@@ -626,8 +641,6 @@ def cmd_gen_random(generated: Any, io: CIO, args: Any) -> None:
     sel = get_selection(generated, args.empty_selection,
                         args.cat or [], args.ref or [])
     exp = get_expansions(sel, args.expand or [])
-    populate_all_items = args.populate_all_items
-    include_multi_uap = args.include_multi_uap
     seed = args.seed
     if seed is None:
         seed = random.randint(0, pow(2, 64) - 1)
@@ -637,8 +650,8 @@ def cmd_gen_random(generated: Any, io: CIO, args: Any) -> None:
             gen,
             sel,
             exp,
-            populate_all_items,
-            include_multi_uap,
+            args.populate_all_items,
+            args.include_multi_uap,
             args.max_datablocks,
             args.max_records,
             args.error_bit_flip):
@@ -723,27 +736,39 @@ def cmd_asterix_decoder(generated: Any, io: CIO, args: Any) -> None:
                 handle_variation(cat, i + 1, path + ['({})'.format(cnt)], sub)
 
         elif isinstance(var, Explicit):
-            this_item = (cat, path[0])
-            if this_item not in exp:
+            bs = var.get_bits()
+            et = var.cv_explicit_type
+            if et is None:
                 return
-            sub = sel['REFS'][cat]
-            bs = Bits.from_bytes(var.get_bytes())
-            result = sub.cv_expansion.parse(bs)
+            Et, Var = get_args(et)
+            if issubclass(Et, ReservedExpansion):
+                this_item = (cat, path[0])
+                if this_item not in exp:
+                    return
+                sub = sel['REFS'][cat]
+                Cls = sub.cv_expansion
+                Var = Cls.cv_variation
+            elif issubclass(Et, SpecialPurpose):
+                return
+            elif issubclass(Et, ExplicitVariation):
+                assert Var is not None
+            else:
+                raise Exception('internal error, unexpected type', Et)
+            result = Var.parse(bs)
             if isinstance(result, ValueError):
                 truncate('Error! {}'.format(result))
                 truncate('Unable to parse expansion: {}'.format(bs))
                 if args.stop_on_error:
                     sys.exit(1)
                 return
-            obj, bs2 = result
+            var, bs2 = result
             if len(bs2):
                 truncate(
                     'Unexpected remaining bits in explicit item: {}'.format(bs2))
                 if args.stop_on_error:
                     sys.exit(1)
                 return
-            for (name, nsp) in obj.arg.items():
-                handle_nonspare(cat, i, path + [name], nsp)
+            handle_variation(cat, i + 1, path, var)
 
         elif isinstance(var, Compound):
             # fspec is not stored, need to re-parse

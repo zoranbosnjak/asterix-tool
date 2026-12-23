@@ -247,14 +247,14 @@ ast-tool-py random | ast-tool-py decode --truncate 80 --parsing-level 4
 ast-tool-py --expand 62 RE random | ast-tool-py --expand 62 RE decode
 ```
 
-Run simple self-test:
-
-Check if the tool can decode it's own random data, ignore decoding results.
-This bash pipeline shall run without error until interrupted.
+Run simple self-test: Check if the tool can decode it's own random data, ignore
+decoding results. Also check if the decoder can handle errors properly (no
+crash). Bash pipelines shall run until interrupted.
 
 ```bash
-ast-tool-py random | ast-tool-py decode --stop-on-error > /dev/null
 # press CTRL-C to interrupt
+ast-tool-py random | ast-tool-py decode --stop-on-error > /dev/null
+ast-tool-py random --error-bit-flip 100 | ast-tool-py decode > /dev/null
 ```
 
 ### `from-udp`, `to-udp` commands
